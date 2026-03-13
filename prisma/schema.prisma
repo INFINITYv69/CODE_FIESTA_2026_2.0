@@ -1,0 +1,88 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+model User {
+  id        String   @id @default(cuid())
+  clerkId   String   @unique
+  email     String   @unique
+  name      String?
+  imageUrl  String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  products  Product[]
+  sales     Sale[]
+
+  @@map("users")
+}
+
+model Category {
+  id        String    @id @default(cuid())
+  name      String    @unique
+  createdAt DateTime  @default(now())
+  products  Product[]
+
+  @@map("categories")
+}
+
+model Product {
+  id                String     @id @default(cuid())
+  name              String
+  sku               String     @unique
+  description       String?
+  category          Category   @relation(fields: [categoryId], references: [id])
+  categoryId        String
+  price             Float
+  stockQuantity     Int        @default(0)
+  lowStockThreshold Int        @default(10)
+  supplier          String?
+  imageUrl          String?
+  barcode           String?
+  userId            String
+  user              User       @relation(fields: [userId], references: [id])
+  createdAt         DateTime   @default(now())
+  updatedAt         DateTime   @updatedAt
+
+  sales             Sale[]
+  stockLogs         StockLog[]
+
+  @@map("products")
+}
+
+model Sale {
+  id         String   @id @default(cuid())
+  product    Product  @relation(fields: [productId], references: [id])
+  productId  String
+  user       User     @relation(fields: [userId], references: [id])
+  userId     String
+  quantity   Int
+  unitPrice  Float
+  totalPrice Float
+  note       String?
+  soldAt     DateTime @default(now())
+
+  @@map("sales")
+}
+
+model StockLog {
+  id           String   @id @default(cuid())
+  product      Product  @relation(fields: [productId], references: [id])
+  productId    String
+  changeAmount Int
+  reason       String
+  previousQty  Int
+  newQty       Int
+  createdAt    DateTime @default(now())
+
+  @@map("stock_logs")
+}
