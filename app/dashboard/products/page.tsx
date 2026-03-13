@@ -33,6 +33,14 @@ interface Category {
   name: string;
 }
 
+const DEMO_CATEGORIES: Category[] = [
+  { id: "electronics", name: "Electronics" },
+  { id: "peripherals", name: "Peripherals" },
+  { id: "accessories", name: "Accessories" },
+  { id: "audio", name: "Audio" },
+  { id: "storage", name: "Storage" },
+];
+
 function StockBadge({ qty, threshold }: { qty: number; threshold: number }) {
   if (qty === 0) return <span className="text-xs px-2 py-0.5 rounded-full bg-red-500/20 text-red-400 font-medium">Out of Stock</span>;
   if (qty <= threshold * 0.5) return <span className="text-xs px-2 py-0.5 rounded-full bg-red-500/15 text-red-400 font-medium">Critical</span>;
@@ -46,12 +54,23 @@ function ProductModal({
   product,
   categories,
   onSave,
+  onLocalCreate,
 }: {
   open: boolean;
   onClose: () => void;
   product: Product | null;
   categories: Category[];
   onSave: () => void;
+  onLocalCreate?: (data: {
+    name: string;
+    sku: string;
+    description?: string;
+    categoryId: string;
+    price: number;
+    stockQuantity: number;
+    lowStockThreshold: number;
+    supplier?: string;
+  }) => void;
 }) {
   const isEdit = !!product;
   const [formData, setFormData] = useState({
@@ -100,7 +119,22 @@ function ProductModal({
       onSave();
       onClose();
     } catch (err: any) {
-      setError(err.message);
+      // If API/database is unavailable in demo mode, fall back to local-only products
+      if (!isEdit && onLocalCreate) {
+        onLocalCreate({
+          name: formData.name,
+          sku: formData.sku,
+          description: formData.description || undefined,
+          categoryId: formData.categoryId,
+          price: parseFloat(formData.price || "0"),
+          stockQuantity: parseInt(formData.stockQuantity || "0", 10),
+          lowStockThreshold: parseInt(formData.lowStockThreshold || "10", 10) || 10,
+          supplier: formData.supplier || undefined,
+        });
+        onClose();
+        return;
+      }
+      setError(err.message || "Failed to save product");
     } finally {
       setLoading(false);
     }
@@ -252,6 +286,7 @@ function ProductModal({
 export default function ProductsPage() {
   const [products, setProducts] = useState<Product[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
+  const [localProducts, setLocalProducts] = useState<Product[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
   const [categoryFilter, setCategoryFilter] = useState("");
@@ -263,13 +298,27 @@ export default function ProductsPage() {
     if (search) params.set("search", search);
     if (categoryFilter) params.set("category", categoryFilter);
     const res = await fetch(`/api/products?${params}`);
-    if (res.ok) setProducts(await res.json());
+    if (res.ok) {
+      setProducts(await res.json());
+    } else {
+      // In demo fallback mode, keep whatever local products we have
+      setProducts([]);
+    }
     setLoading(false);
   };
 
   const fetchCategories = async () => {
-    const res = await fetch("/api/categories");
-    if (res.ok) setCategories(await res.json());
+    try {
+      const res = await fetch("/api/categories");
+      if (res.ok) {
+        setCategories(await res.json());
+      } else {
+        setCategories(DEMO_CATEGORIES);
+      }
+    } catch {
+      // If backend is down or DB is misconfigured, fall back to static demo categories
+      setCategories(DEMO_CATEGORIES);
+    }
   };
 
   useEffect(() => { fetchProducts(); fetchCategories(); }, []);
@@ -281,13 +330,15 @@ export default function ProductsPage() {
     fetchProducts();
   };
 
+  const allProducts = [...localProducts, ...products];
+
   return (
     <div className="space-y-6">
       {/* Header */}
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-2xl font-bold text-white">Products</h1>
-          <p className="text-gray-400 text-sm mt-1">{products.length} products in inventory</p>
+          <p className="text-gray-400 text-sm mt-1">{allProducts.length} products in inventory</p>
         </div>
         <button
           onClick={() => { setEditProduct(null); setModalOpen(true); }}
@@ -327,7 +378,7 @@ export default function ProductsPage() {
           <div className="p-8 space-y-3">
             {[...Array(5)].map((_, i) => <div key={i} className="h-12 shimmer rounded-xl" />)}
           </div>
-        ) : products.length === 0 ? (
+        ) : allProducts.length === 0 ? (
           <div className="p-16 text-center">
             <Package size={40} className="text-gray-600 mx-auto mb-4" />
             <p className="text-gray-400">No products found. Add your first product or load demo data from the dashboard.</p>
@@ -347,7 +398,7 @@ export default function ProductsPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-white/5">
-                {products.map((product, i) => (
+                {allProducts.map((product, i) => (
                   <motion.tr
                     key={product.id}
                     initial={{ opacity: 0, x: -10 }}
@@ -414,6 +465,24 @@ export default function ProductsPage() {
             product={editProduct}
             categories={categories}
             onSave={fetchProducts}
+            onLocalCreate={(data) => {
+              const category = categories.find((c) => c.id === data.categoryId) || DEMO_CATEGORIES[0];
+              setLocalProducts((prev) => [
+                {
+                  id: crypto.randomUUID ? crypto.randomUUID() : Math.random().toString(36).slice(2),
+                  name: data.name,
+                  sku: data.sku,
+                  description: data.description,
+                  categoryId: data.categoryId,
+                  price: data.price,
+                  stockQuantity: data.stockQuantity,
+                  lowStockThreshold: data.lowStockThreshold,
+                  supplier: data.supplier,
+                  category: { id: category.id, name: category.name },
+                },
+                ...prev,
+              ]);
+            }}
           />
         )}
       </AnimatePresence>

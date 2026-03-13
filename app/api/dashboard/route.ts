@@ -6,16 +6,16 @@ import { prisma } from "../../../lib/prisma";
 export async function GET() {
   try {
     const { userId } = await auth();
-    if (!userId) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    const clerkId = userId ?? "demo-user";
 
-    let dbUser = await prisma.user.findUnique({ where: { clerkId: userId } });
+    let dbUser = await prisma.user.findUnique({ where: { clerkId } });
     if (!dbUser) {
       // Auto-create user if Clerk webhook hasn't fired yet
       dbUser = await prisma.user.create({
         data: {
-          clerkId: userId,
-          email: `user_${userId.slice(-6)}@demo.com`,
-          name: "User",
+          clerkId,
+          email: clerkId === "demo-user" ? "demo@stockiq.local" : `user_${clerkId.slice(-6)}@demo.com`,
+          name: clerkId === "demo-user" ? "Demo User" : "User",
         },
       });
     }

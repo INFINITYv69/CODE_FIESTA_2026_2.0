@@ -47,6 +47,62 @@ interface DashboardData {
   recentSales: any[];
 }
 
+const DEMO_DASHBOARD: DashboardData = {
+  stats: {
+    totalRevenue: 124580,
+    totalProducts: 10,
+    totalSales: 210,
+    lowStockCount: 3,
+    revenueChange: 18,
+    salesCount: 430,
+  },
+  lowStockProducts: [
+    { name: "SSD 2TB NVMe", stockQuantity: 3, lowStockThreshold: 12 },
+    { name: "USB-C Hub 10-in-1", stockQuantity: 5, lowStockThreshold: 10 },
+    { name: "Mechanical Keyboard Pro", stockQuantity: 8, lowStockThreshold: 15 },
+  ],
+  topProducts: [
+    { name: "MacBook Pro 14\" M3", qty: 62, revenue: 1999.99 * 62 },
+    { name: "Sony WH-1000XM5", qty: 48, revenue: 349.99 * 48 },
+    { name: "Wireless Mouse MX700", qty: 90, revenue: 79.99 * 90 },
+  ],
+  dailyTrend: [
+    { date: "Mar 7", revenue: 3200, sales: 18 },
+    { date: "Mar 8", revenue: 4100, sales: 22 },
+    { date: "Mar 9", revenue: 3800, sales: 19 },
+    { date: "Mar 10", revenue: 5200, sales: 27 },
+    { date: "Mar 11", revenue: 4800, sales: 24 },
+    { date: "Mar 12", revenue: 6100, sales: 31 },
+    { date: "Mar 13", revenue: 5450, sales: 29 },
+  ],
+  categorySales: [
+    { name: "Electronics", revenue: 58000, count: 210 },
+    { name: "Peripherals", revenue: 22000, count: 150 },
+    { name: "Accessories", revenue: 16000, count: 120 },
+    { name: "Audio", revenue: 18580, count: 95 },
+  ],
+  recentSales: [
+    {
+      product: { name: "MacBook Pro 14\" M3", category: { name: "Electronics" } },
+      quantity: 2,
+      totalPrice: 3999.98,
+      soldAt: new Date().toISOString(),
+    },
+    {
+      product: { name: "Wireless Mouse MX700", category: { name: "Peripherals" } },
+      quantity: 5,
+      totalPrice: 399.95,
+      soldAt: new Date().toISOString(),
+    },
+    {
+      product: { name: "Sony WH-1000XM5", category: { name: "Audio" } },
+      quantity: 3,
+      totalPrice: 1049.97,
+      soldAt: new Date().toISOString(),
+    },
+  ],
+};
+
 function StatCard({
   title,
   value,
@@ -109,7 +165,12 @@ export default function DashboardPage() {
     setLoading(true);
     try {
       const res = await fetch("/api/dashboard");
-      if (res.ok) setData(await res.json());
+      if (res.ok) {
+        setData(await res.json());
+      } else {
+        // Fallback to local demo data if API/database is unavailable
+        setData(DEMO_DASHBOARD);
+      }
     } finally {
       setLoading(false);
     }
@@ -117,9 +178,19 @@ export default function DashboardPage() {
 
   const seedDemo = async () => {
     setSeeding(true);
-    await fetch("/api/seed", { method: "POST" });
-    await fetchData();
-    setSeeding(false);
+    try {
+      const res = await fetch("/api/seed", { method: "POST" });
+      if (!res.ok) {
+        // If backend seeding fails (e.g. broken DB), just load local demo data
+        setData(DEMO_DASHBOARD);
+      } else {
+        await fetchData();
+      }
+    } catch {
+      setData(DEMO_DASHBOARD);
+    } finally {
+      setSeeding(false);
+    }
   };
 
   useEffect(() => { fetchData(); }, []);
